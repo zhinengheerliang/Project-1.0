@@ -1,0 +1,134 @@
+//@version=6
+strategy("Brooks SPY 5m v1", overlay=true, initial_capital=100000, commission_type=strategy.commission.percent, commission_value=0.01, pyramiding=0, process_orders_on_close=true)
+
+emaPeriod = input.int(20, "EMA Period", minval=2)
+atrPeriod = input.int(14, "ATR Period", minval=2)
+openingRangeBars = input.int(6, "Opening Range Bars", minval=2)
+maxOpeningReversalBars = input.int(12, "Max Opening Reversal Bars", minval=3)
+breakoutLookback = input.int(12, "Breakout Lookback", minval=5)
+maxHoldingBars = input.int(24, "Max Holding Bars", minval=2)
+stopAtrBuffer = input.float(0.15, "Stop ATR Buffer", minval=0.01, step=0.01)
+riskPercent = input.float(0.5, "Risk % per Trade", minval=0.05, step=0.05)
+sessionInput = input.session("0930-1600", "Regular Session")
+
+inSession = not na(time(timeframe.period, sessionInput))
+newSession = inSession and not inSession[1]
+
+var float openingRangeHigh = na
+var float openingRangeLow = na
+var int barsInSession = 0
+var int barsInTrade = 0
+var float activeLongStop = na
+var float activeShortStop = na
+var float activeLongTarget = na
+var float activeShortTarget = na
+
+if newSession
+    openingRangeHigh := high
+    openingRangeLow := low
+    barsInSession := 1
+else if inSession
+    barsInSession += 1
+    if barsInSession <= openingRangeBars
+        openingRangeHigh := math.max(nz(openingRangeHigh, high), high)
+        openingRangeLow := math.min(nz(openingRangeLow, low), low)
+else
+    barsInSession := 0
+
+ema20 = ta.ema(close, emaPeriod)
+atr14 = ta.atr(atrPeriod)
+
+barRange = math.max(high - low, syminfo.mintick)
+bodySize = math.abs(close - open)
+
+bullTrendBar = close > open and bodySize / barRange >= 0.6
+bearTrendBar = close < open and bodySize / barRange >= 0.6
+strongBullClose = (high - close) / barRange <= 0.2
+strongBearClose = (close - low) / barRange <= 0.2
+
+recentBullCount = (bullTrendBar ? 1 : 0) + (bullTrendBar[1] ? 1 : 0) + (bullTrendBar[2] ? 1 : 0) + (bullTrendBar[3] ? 1 : 0)
+recentBearCount = (bearTrendBar ? 1 : 0) + (bearTrendBar[1] ? 1 : 0) + (bearTrendBar[2] ? 1 : 0) + (bearTrendBar[3] ? 1 : 0)
+recentClosesAbove = (close >= ema20 ? 1 : 0) + (close[1] >= ema20[1] ? 1 : 0) + (close[2] >= ema20[2] ? 1 : 0) + (close[3] >= ema20[3] ? 1 : 0)
+recentClosesBelow = (close <= ema20 ? 1 : 0) + (close[1] <= ema20[1] ? 1 : 0) + (close[2] <= ema20[2] ? 1 : 0) + (close[3] <= ema20[3] ? 1 : 0)
+
+bullTrendBias = inSession and close > ema20 and ema20 >= ema20[1] and recentBullCount >= 2 and recentClosesAbove >= 3
+bearTrendBias = inSession and close < ema20 and ema20 <= ema20[1] and recentBearCount >= 2 and recentClosesBelow >= 3
+
+recentSwingHigh = ta.highest(high, breakoutLookback)
+recentSwingLow = ta.lowest(low, breakoutLookback)
+
+pullbackBearCount = (close[1] <= open[1] ? 1 : 0) + (close[2] <= open[2] ? 1 : 0) + (close[3] <= open[3] ? 1 : 0) + (close[4] <= open[4] ? 1 : 0)
+pullbackBullCount = (close[1] >= open[1] ? 1 : 0) + (close[2] >= open[2] ? 1 : 0) + (close[3] >= open[3] ? 1 : 0) + (close[4] >= open[4] ? 1 : 0)
+
+priorImpulseHigh = ta.highest(high[1], 4)
+priorImpulseLow = ta.lowest(low[1], 4)
+priorImpulseRange = priorImpulseHigh - priorImpulseLow
+pullbackRangeLong = ta.highest(high[1], 4) - ta.lowest(low[1], 4)
+pullbackRangeShort = ta.highest(high[1], 4) - ta.lowest(low[1], 4)
+
+openingReversalLong = inSession and barsInSession > 2 and barsInSession <= maxOpeningReversalBars and not na(openingRangeLow) and ((bearTrendBar[1] ? 1 : 0) + (bearTrendBar[2] ? 1 : 0) >= 1) and bullTrendBar and strongBullClose and low <= openingRangeLow + 0.2 * atr14
+openingReversalShort = inSession and barsInSession > 2 and barsInSession <= maxOpeningReversalBars and not na(openingRangeHigh) and ((bullTrendBar[1] ? 1 : 0) + (bullTrendBar[2] ? 1 : 0) >= 1) and bearTrendBar and strongBearClose and high >= openingRangeHigh - 0.2 * atr14
+
+trendPullbackLong = inSession and bullTrendBias and bullTrendBar and strongBullClose and pullbackBearCount >= 1 and pullbackBearCount <= 4 and priorImpulseRange > 0
+trendPullbackShort = inSession and bearTrendBias and bearTrendBar and strongBearClose and pullbackBullCount >= 1 and pullbackBullCount <= 4 and priorImpulseRange > 0
+
+breakoutTriggerLong = high[1] > math.max(nz(openingRangeHigh, high[1]), recentSwingHigh[1]) and bullTrendBar[1] and strongBullClose[1]
+breakoutTriggerShort = low[1] < math.min(nz(openingRangeLow, low[1]), recentSwingLow[1]) and bearTrendBar[1] and strongBearClose[1]
+
+breakoutPullbackLong = inSession and breakoutTriggerLong and low >= open[1] and close >= close[1] - 0.25 * atr14 and bullTrendBar
+breakoutPullbackShort = inSession and breakoutTriggerShort and high <= open[1] and close <= close[1] + 0.25 * atr14 and bearTrendBar
+
+signalLong = openingReversalLong or trendPullbackLong or breakoutPullbackLong
+signalShort = openingReversalShort or trendPullbackShort or breakoutPullbackShort
+
+longStop = math.min(low, low[1]) - stopAtrBuffer * atr14
+shortStop = math.max(high, high[1]) + stopAtrBuffer * atr14
+
+capitalToRisk = strategy.equity * (riskPercent / 100.0)
+longRiskPerShare = math.max(close - longStop, syminfo.mintick)
+shortRiskPerShare = math.max(shortStop - close, syminfo.mintick)
+longQty = capitalToRisk / longRiskPerShare
+shortQty = capitalToRisk / shortRiskPerShare
+
+if signalLong and strategy.position_size == 0
+    activeLongStop := longStop
+    activeLongTarget := close + 2.0 * (close - longStop)
+    strategy.entry("Long", strategy.long, qty=longQty)
+
+if signalShort and strategy.position_size == 0
+    activeShortStop := shortStop
+    activeShortTarget := close - 2.0 * (shortStop - close)
+    strategy.entry("Short", strategy.short, qty=shortQty)
+
+if strategy.position_size > 0
+    strategy.exit("Long Exit", "Long", stop=activeLongStop, limit=activeLongTarget)
+
+if strategy.position_size < 0
+    strategy.exit("Short Exit", "Short", stop=activeShortStop, limit=activeShortTarget)
+
+if strategy.position_size != 0
+    barsInTrade += 1
+else
+    barsInTrade := 0
+    activeLongStop := na
+    activeShortStop := na
+    activeLongTarget := na
+    activeShortTarget := na
+
+if strategy.position_size != 0 and barsInTrade >= maxHoldingBars
+    strategy.close_all(comment="Time Stop")
+
+forceFlat = strategy.position_size != 0 and inSession and (hour == 15 and minute >= 55)
+if forceFlat
+    strategy.close_all(comment="End Of Day")
+
+plot(ema20, "EMA20", color=color.orange, linewidth=2)
+plot(openingRangeHigh, "Opening Range High", color=color.new(color.green, 30), style=plot.style_linebr)
+plot(openingRangeLow, "Opening Range Low", color=color.new(color.red, 30), style=plot.style_linebr)
+
+plotshape(openingReversalLong, title="Opening Reversal Long", style=shape.triangleup, color=color.lime, location=location.belowbar, size=size.tiny, text="OR")
+plotshape(openingReversalShort, title="Opening Reversal Short", style=shape.triangledown, color=color.red, location=location.abovebar, size=size.tiny, text="OR")
+plotshape(trendPullbackLong, title="Trend Pullback Long", style=shape.circle, color=color.green, location=location.belowbar, size=size.tiny, text="TP")
+plotshape(trendPullbackShort, title="Trend Pullback Short", style=shape.circle, color=color.maroon, location=location.abovebar, size=size.tiny, text="TP")
+plotshape(breakoutPullbackLong, title="Breakout Pullback Long", style=shape.square, color=color.teal, location=location.belowbar, size=size.tiny, text="BP")
+plotshape(breakoutPullbackShort, title="Breakout Pullback Short", style=shape.square, color=color.orange, location=location.abovebar, size=size.tiny, text="BP")
