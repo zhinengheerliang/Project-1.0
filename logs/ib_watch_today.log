@@ -4,3 +4,7 @@ Watch mode started for SPY. Polling every 30 seconds. Press Ctrl+C to stop.
 Connected to IB paper API at 127.0.0.1:7497 clientId=24
 Watch mode started for SPY. Polling every 30 seconds. Press Ctrl+C to stop.
 [2026-03-31 15:57:34] Waiting for US session open at 2026-03-31 09:30:00 EDT.
+Connected to IB paper API at 127.0.0.1:7497 clientId=24
+Watch mode started for SPY. Polling every 30 seconds. Press Ctrl+C to stop.
+[2026-04-01 17:32:18] Waiting for US session open at 2026-04-01 09:30:00 EDT.
+[2026-04-01 21:31:00] No bars returned from IB historical data request.

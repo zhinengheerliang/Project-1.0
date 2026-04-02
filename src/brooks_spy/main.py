@@ -13,7 +13,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--risk-per-trade",
         type=float,
-        default=0.0035,
+        default=0.005,
         help="Fraction of equity risked per trade.",
     )
     parser.add_argument(

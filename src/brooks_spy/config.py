@@ -11,7 +11,7 @@ class StrategyConfig:
     breakout_lookback: int = 20
     range_lookback: int = 8
     stop_atr_buffer: float = 0.18
-    risk_per_trade: float = 0.0035
+    risk_per_trade: float = 0.005
     max_holding_bars: int = 20
     max_trades_per_day: int = 5
     max_daily_loss_pct: float = 0.01

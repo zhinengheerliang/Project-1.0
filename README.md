@@ -77,6 +77,148 @@ Optional flags:
 python3 -m src.brooks_spy.main --csv data/spy_5m.csv --risk-per-trade 0.005 --max-bars 5000
 ```
 
+The default `risk-per-trade` is now `0.005`.
+
+If you want the fastest first run with the sample file already included in this
+repository:
+
+```bash
+python3 -m src.brooks_spy.main --csv data/sample_spy_5m.csv
+```
+
+## 中文启动说明
+
+### 1. 最快跑通方式
+
+仓库里已经自带示例数据，可以先直接跑：
+
+```bash
+python3 -m src.brooks_spy.main --csv data/sample_spy_5m.csv
+```
+
+或者使用一键脚本：
+
+```bash
+bash scripts/run_backtest.sh
+```
+
+默认会读取 `data/sample_spy_5m.csv`。如果你已经准备好了自己的数据文件，
+推荐放到 `data/spy_5m.csv`，然后执行：
+
+```bash
+python3 -m src.brooks_spy.main --csv data/spy_5m.csv --risk-per-trade 0.005 --max-bars 5000
+```
+
+也可以通过环境变量覆盖一键脚本的默认参数：
+
+```bash
+CSV=data/spy_5m.csv RISK_PER_TRADE=0.005 MAX_BARS=5000 bash scripts/run_backtest.sh
+```
+
+### 2. 回测时怎么看结果
+
+回测命令会直接在终端输出这些关键信息：
+
+- `Bars`
+- `Trades`
+- `Final equity`
+- `Total return`
+- `Win rate`
+- `Profit factor`
+- `Max drawdown`
+- `Recent trades`
+
+### 3. IB paper 监控怎么启动
+
+在启动前，请先确认：
+
+- TWS 或 IB Gateway 已登录 paper account
+- API access 已开启
+- 端口正确
+  - TWS paper 常见是 `7497`
+  - IB Gateway paper 常见是 `4002`
+- 当前 Python 环境已安装 `ib_insync`
+
+先做连接测试：
+
+```bash
+python3 -m src.brooks_spy.ib_cli --host 127.0.0.1 --port 7497 --client-id 24 --connect-only
+```
+
+如果只是想观察信号，不发送订单，推荐先跑 dry-run watch：
+
+```bash
+bash scripts/watch_ib_dry_run.sh
+```
+
+这个脚本默认等价于：
+
+```bash
+python3 -m src.brooks_spy.ib_cli --host 127.0.0.1 --port 7497 --client-id 24 --dry-run --watch --auto-session --poll-interval 30 --log-file logs/ib_watch_today.log
+```
+
+如需改参数，也可以通过环境变量覆盖：
+
+```bash
+IB_HOST=127.0.0.1 IB_PORT=4002 IB_CLIENT_ID=30 POLL_INTERVAL=15 LOG_FILE=logs/ib_watch_gateway.log bash scripts/watch_ib_dry_run.sh
+```
+
+如果你准备让策略在 IB 模拟账户里自动提交 paper orders，可以使用：
+
+```bash
+bash scripts/watch_ib_paper_orders.sh
+```
+
+### 4. 怎么监控运行状态
+
+开盘前建议先做一次预检：
+
+```bash
+bash scripts/check_ib_ready.sh
+```
+
+如果你使用 IB Gateway paper 常见端口 `4002`：
+
+```bash
+IB_PORT=4002 bash scripts/check_ib_ready.sh
+```
+
+最简单的方式是直接看日志：
+
+```bash
+bash scripts/monitor_log.sh
+```
+
+默认监控：
+
+```text
+logs/ib_watch_today.log
+```
+
+如果你要监控 paper 下单日志：
+
+```bash
+LOG_FILE=logs/ib_paper_orders.log bash scripts/monitor_log.sh
+```
+
+日志里常见内容包括：
+
+- `No v2.4 signal`
+- `Signal=...`
+- `ORDER SENT: ...`
+- `Existing SPY bracket/order workflow still active`
+- 收盘前自动 flatten 的提示
+
+### 5. 一套推荐使用顺序
+
+```text
+1. 先跑 ./scripts/run_backtest.sh
+2. 再做 IB connect-only 测试
+3. 然后跑 bash scripts/watch_ib_dry_run.sh
+4. 开盘前跑 bash scripts/check_ib_ready.sh
+5. 最后用 bash scripts/monitor_log.sh 持续盯日志
+```
+
 ## IB paper trading
 
 There is now a conservative IB execution scaffold for the `v2.4` strategy.
